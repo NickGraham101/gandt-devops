@@ -77,7 +77,7 @@ Standalone PowerShell scripts invoked by the ADO templates. Key scripts:
 
 ### ARMTemplates/
 
-Azure Resource Manager templates (JSON) for provisioning: AKS cluster, Key Vault, Storage Account, Application Insights, Log Analytics Workspace. Each template has a companion `.md` documenting its parameters.
+Azure Resource Manager templates (JSON) for provisioning: AKS cluster, Key Vault, Storage Account, Application Insights, Log Analytics Workspace, and per-table Log Analytics retention. Each template has a companion `.md` documenting its parameters.
 
 ### arm-deploy.yml template flow
 
