@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workspaceName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of an existing Log Analytics workspace in the deployment's resource group."
+      }
+    },
+    "tableNames": {
+      "type": "array",
+      "minLength": 1,
+      "metadata": {
+        "description": "Tables whose retention is set, e.g. [\"AppEvents\", \"AppMetrics\"]."
+      }
+    },
+    "retentionInDays": {
+      "type": "int",
+      "minValue": 4,
+      "maxValue": 730,
+      "metadata": {
+        "description": "Interactive retention for each table. Total retention is set to the same value, so no data moves to archive."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.OperationalInsights/workspaces/tables",
+      "apiVersion": "2022-10-01",
+      "name": "[format('{0}/{1}', parameters('workspaceName'), parameters('tableNames')[copyIndex()])]",
+      "copy": {
+        "name": "tableRetention",
+        "count": "[length(parameters('tableNames'))]"
+      },
+      "properties": {
+        "plan": "Analytics",
+        "retentionInDays": "[parameters('retentionInDays')]",
+        "totalRetentionInDays": "[parameters('retentionInDays')]"
+      }
+    }
+  ]
+}
