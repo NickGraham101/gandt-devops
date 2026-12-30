@@ -15,23 +15,23 @@ jobs:
   - checkout: self
   - ${{ each Step in parameters.PreSteps }}:
     - ${{ Step }}
-  - task: Pulumi@1
-    displayName: Pulumi Install
-    inputs:
-      azureSubscription: ${{ parameters.AzureSubscription }}
-      command: install
-      cwd: ${{ parameters.PulumiProjectRoot }}
-      stack: organization/${{ parameters.ProjectName }}/${{ parameters.Stack }}
-      loginArgs: ${{ parameters.PulumuiStateLocation }}
-  - task: Pulumi@1
-    displayName: Pulumi Preview
-    inputs:
-      azureSubscription: ${{ parameters.AzureSubscription }}
-      command: preview
-      args: --refresh --diff
-      cwd: ${{ parameters.PulumiProjectRoot }}
-      stack: organization/${{ parameters.ProjectName }}/${{ parameters.Stack }}
-      loginArgs: ${{ parameters.PulumuiStateLocation }}
-    env:
-      ${{ each EnvVar in parameters.EnvironmentVariables }}:
-        ${{ EnvVar.key }}: ${{ EnvVar.value }}
+  - template: ../../Deploy/StepTemplates/pulumi-command.yml
+    parameters:
+      AzureSubscription: ${{ parameters.AzureSubscription }}
+      Command: install
+      DisplayName: Pulumi Install
+      ProjectName: ${{ parameters.ProjectName }}
+      PulumiProjectRoot: ${{ parameters.PulumiProjectRoot }}
+      PulumiStateLocation: ${{ parameters.PulumuiStateLocation }}
+      Stack: ${{ parameters.Stack }}
+  - template: ../../Deploy/StepTemplates/pulumi-command.yml
+    parameters:
+      AzureSubscription: ${{ parameters.AzureSubscription }}
+      Arguments: --refresh --diff
+      Command: preview
+      DisplayName: Pulumi Preview
+      EnvironmentVariables: ${{ parameters.EnvironmentVariables }}
+      ProjectName: ${{ parameters.ProjectName }}
+      PulumiProjectRoot: ${{ parameters.PulumiProjectRoot }}
+      PulumiStateLocation: ${{ parameters.PulumuiStateLocation }}
+      Stack: ${{ parameters.Stack }}

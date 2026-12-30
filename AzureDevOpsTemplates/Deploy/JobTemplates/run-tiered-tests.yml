@@ -54,7 +54,7 @@ jobs:
             archiveFilePatterns: $(Pipeline.Workspace)/${{ parameters.TestArtifactName }}/${{ coalesce(parameters.TestArchiveBaseName, parameters.TestArtifactName) }}.zip
             destinationFolder: $(Build.SourcesDirectory)/src/
             cleanDestinationFolder: true
-        - task: qetza.replacetokens.replacetokens-task.replacetokens@6
+        - task: qetza.replacetokens.replacetokens-task.replacetokens@7
           displayName: 'Replace tokens in appsettings.json'
           inputs:
             root: $(Build.SourcesDirectory)/src/
