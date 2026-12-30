@@ -1,0 +1,114 @@
+# Installs the Pulumi CLI if needed, logs in to the state backend, selects the stack and runs one Pulumi command.
+#
+# Replaces the Pulumi@1 marketplace task, which has no Node 24 version (Node 20 is removed from Azure Pipelines on
+# 1 February 2027). AzureCLI@2 supplies the service connection's credentials, and the script exposes them under the
+# names Pulumi@1 used: ARM_* for the Azure providers and AZURE_* for the azblob state backend.
+#
+# Linux x64 agents only.
+parameters:
+- name: AzureSubscription
+  type: string
+- name: Command
+  type: string
+# Space separated. Arguments that contain spaces aren't supported.
+- name: Arguments
+  type: string
+  default: ''
+# Creates the stack if it doesn't exist.
+- name: CreateStack
+  type: boolean
+  default: false
+- name: DisplayName
+  type: string
+- name: EnvironmentVariables
+  type: object
+  default: {}
+- name: ProjectName
+  type: string
+- name: PulumiProjectRoot
+  type: string
+- name: PulumiStateLocation
+  type: string
+# 'latest' is resolved once per job, so every Pulumi step in a job runs the same version.
+- name: PulumiVersion
+  type: string
+  default: latest
+- name: Stack
+  type: string
+
+steps:
+- task: AzureCLI@2
+  displayName: ${{ parameters.DisplayName }}
+  inputs:
+    azureSubscription: ${{ parameters.AzureSubscription }}
+    addSpnToEnvironment: true
+    scriptType: pscore
+    scriptLocation: inlineScript
+    workingDirectory: ${{ parameters.PulumiProjectRoot }}
+    inlineScript: |
+      $ErrorActionPreference = 'Stop'
+
+      function Invoke-PulumiCli {
+          Write-Host "##[command]pulumi $args"
+          & pulumi @args
+          if ($LASTEXITCODE -ne 0) {
+              throw "pulumi $($args[0]) failed with exit code $LASTEXITCODE"
+          }
+      }
+
+      # Install the CLI
+      $Version = '${{ parameters.PulumiVersion }}'
+      if ($Version -eq 'latest') {
+          $Version = $env:PULUMICLIVERSION
+          if (-not $Version) {
+              $Version = "$(Invoke-RestMethod -Uri 'https://www.pulumi.com/latest-version' -MaximumRetryCount 3 -RetryIntervalSec 5)".Trim()
+          }
+      }
+      if ($Version -notmatch '^\d+\.\d+\.\d+$') {
+          throw "Invalid Pulumi version '$Version'"
+      }
+      $ToolRoot = Join-Path $env:AGENT_TOOLSDIRECTORY "pulumi-cli/$Version"
+      $PulumiBin = Join-Path $ToolRoot 'pulumi'
+      if (-not (Test-Path -Path (Join-Path $PulumiBin 'pulumi'))) {
+          $Archive = Join-Path $env:AGENT_TEMPDIRECTORY "pulumi-$Version.tar.gz"
+          Invoke-WebRequest -Uri "https://get.pulumi.com/releases/sdk/pulumi-v$Version-linux-x64.tar.gz" -OutFile $Archive -MaximumRetryCount 3 -RetryIntervalSec 5
+          $null = New-Item -Path $ToolRoot -ItemType Directory -Force
+          tar -xzf $Archive -C $ToolRoot
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to extract $Archive"
+          }
+          Remove-Item -Path $Archive
+      }
+      $env:PATH = "${PulumiBin}:$env:PATH"
+      Write-Host "##vso[task.prependpath]$PulumiBin"
+      Write-Host "##vso[task.setvariable variable=PulumiCliVersion]$Version"
+      Invoke-PulumiCli version
+
+      # Expose the service connection's credentials
+      $env:ARM_CLIENT_ID = $env:AZURE_CLIENT_ID = $env:servicePrincipalId
+      $env:ARM_TENANT_ID = $env:AZURE_TENANT_ID = $env:tenantId
+      $env:ARM_SUBSCRIPTION_ID = az account show --query id --output tsv
+      if ($env:idToken) {
+          $TokenFile = Join-Path $env:AGENT_TEMPDIRECTORY 'pulumi-azure-oidc-token'
+          Set-Content -Path $TokenFile -Value $env:idToken -NoNewline
+          $env:AZURE_FEDERATED_TOKEN_FILE = $TokenFile
+          $env:ARM_OIDC_TOKEN = $env:idToken
+          $env:ARM_USE_OIDC = 'true'
+      }
+      else {
+          $env:ARM_CLIENT_SECRET = $env:AZURE_CLIENT_SECRET = $env:servicePrincipalKey
+      }
+
+      # Run the command
+      Invoke-PulumiCli login '${{ parameters.PulumiStateLocation }}'
+      $SelectArguments = @('stack', 'select', 'organization/${{ parameters.ProjectName }}/${{ parameters.Stack }}')
+      if ('${{ parameters.CreateStack }}' -eq 'true') {
+          $SelectArguments += '--create'
+      }
+      Invoke-PulumiCli @SelectArguments
+      $CommandArguments = @('${{ parameters.Command }}') + @('${{ parameters.Arguments }}' -split ' ' | Where-Object { $_ })
+      Invoke-PulumiCli @CommandArguments
+  env:
+    PULUMI_SKIP_UPDATE_CHECK: 'true'
+    ${{ each EnvVar in parameters.EnvironmentVariables }}:
+      ${{ EnvVar.key }}: ${{ EnvVar.value }}
